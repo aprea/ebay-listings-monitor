@@ -243,6 +243,10 @@ async function updateHeartbeat() {
 	const timestamp = new Date().toISOString();
 	await Bun.write(HEARTBEAT_FILE, timestamp);
 	console.log(`Heartbeat updated: ${timestamp}`);
+
+	if (process.env.HEALTHCHECKS_URL) {
+		await fetch(process.env.HEALTHCHECKS_URL);
+	}
 }
 
 // Main monitoring function
