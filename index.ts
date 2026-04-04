@@ -130,6 +130,7 @@ if (!isSeedMode && discordClient) {
 			// Schedule the monitoring task to run every minute
 			const task = cron.schedule('* * * * *', monitorListings, {
 				noOverlap: true,
+				timezone: 'UTC',
 			});
 
 			task.on('execution:overlap', () => {

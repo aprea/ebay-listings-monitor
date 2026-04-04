@@ -88,6 +88,7 @@ async function startup() {
 		// Schedule the heartbeat check to run every minute
 		const task = cron.schedule('* * * * *', checkHeartbeat, {
 			noOverlap: true,
+			timezone: 'UTC',
 		});
 
 		// Handle cron task events
