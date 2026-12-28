@@ -1,17 +1,15 @@
 {
 	"name": "ebay-listings-monitor",
-	"module": "index.ts",
 	"type": "module",
 	"private": true,
+	"scripts": {
+		"start": "bun index.ts",
+		"seed": "bun index.ts --seed",
+		"check": "tsc && prettier --check ."
+	},
 	"devDependencies": {
 		"@types/bun": "^1.5.0",
-		"prettier": "3.10.3"
-	},
-	"peerDependencies": {
+		"prettier": "^3.10.3",
 		"typescript": "^7.1.2"
-	},
-	"dependencies": {
-		"discord.js": "^14.29.0",
-		"ebay-api": "^10.0.4"
 	}
 }

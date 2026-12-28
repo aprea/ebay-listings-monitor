@@ -8,12 +8,11 @@ StartLimitIntervalSec=0
 [Service]
 User=chrisaprea
 WorkingDirectory=/home/chrisaprea/git/ebay-listings-monitor
-Environment=NODE_ENV=production
 ExecStart=/home/chrisaprea/.bun/bin/bun index.ts
 Restart=always
 RestartSec=5
-# Restart if the monitor stops sending heartbeats (normally one every 30 seconds)
-WatchdogSec=5min
+# Restart after this long without a successful check
+WatchdogSec=10min
 WatchdogSignal=SIGKILL
 NotifyAccess=all
 TimeoutStopSec=15

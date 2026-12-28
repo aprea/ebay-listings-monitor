@@ -1,19 +1,12 @@
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'fs';
-import path from 'path';
 
-// Relative to the repo, so the service and manual runs share one database
-const DATABASE_PATH =
-	process.env.DATABASE_PATH ||
-	path.join(import.meta.dir, '../data/listings.db');
+const DATA_DIR = `${import.meta.dir}/../data`;
 
-mkdirSync(path.dirname(DATABASE_PATH), { recursive: true });
-
-const db = new Database(DATABASE_PATH, { create: true, strict: true });
+mkdirSync(DATA_DIR, { recursive: true });
+const db = new Database(`${DATA_DIR}/listings.db`);
+// Wait if a manual --seed run is writing at the same time
 db.run('PRAGMA busy_timeout = 5000');
-db.run('PRAGMA journal_mode = WAL');
-// Flush every write to disk, so a power cut can't cause repeat alerts
-db.run('PRAGMA synchronous = FULL');
 db.run(`
 	CREATE TABLE IF NOT EXISTS listings (
 		item_id TEXT PRIMARY KEY,
@@ -21,15 +14,13 @@ db.run(`
 	)
 `);
 
-const selectAll = db.query<{ item_id: string }, []>(
-	'SELECT item_id FROM listings'
-);
+const select = db.query('SELECT 1 FROM listings WHERE item_id = ?');
 const insert = db.query('INSERT OR IGNORE INTO listings (item_id) VALUES (?)');
 
-export function getProcessedListingIds(): Set<string> {
-	return new Set(selectAll.all().map((row) => row.item_id));
+export function isSeen(itemId: string): boolean {
+	return select.get(itemId) !== null;
 }
 
-export const markProcessed = db.transaction((itemIds: string[]) => {
-	for (const itemId of itemIds) insert.run(itemId);
-});
+export function markSeen(itemId: string) {
+	insert.run(itemId);
+}

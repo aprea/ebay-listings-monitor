@@ -2,37 +2,47 @@
 
 Checks eBay Australia every 30 seconds for new Pokémon booster box listings between $200 and $350 AUD, and posts each one to a Discord channel. It runs on a Raspberry Pi as a systemd service.
 
-Only fixed-price listings located in Australia, from sellers with at least 95% feedback, are included. The search terms, price range and Discord channel are set in `index.ts`.
+Only fixed-price listings located in Australia, from sellers with at least 95% feedback, are included. The search terms and filters are in `src/ebay.ts`, and the Discord channel is in `src/discord.ts`.
 
 ## Setup
 
 You need [Bun](https://bun.sh) and a Discord bot that can post in the channel. Create a `.env` file:
 
-| Variable | Purpose |
-| --- | --- |
-| `EBAY_PRODUCTION_CLIENT_ID` | eBay API client ID |
-| `EBAY_PRODUCTION_CLIENT_SECRET` | eBay API client secret |
-| `DISCORD_BOT_SECRET` | Discord bot token |
-| `HEALTHCHECKS_URL` | Optional healthchecks.io ping URL, for outage alerts |
-| `DATABASE_PATH` | Optional SQLite file path; defaults to `data/listings.db` |
+| Variable                        | Purpose                                              |
+| ------------------------------- | ---------------------------------------------------- |
+| `EBAY_PRODUCTION_CLIENT_ID`     | eBay API client ID                                   |
+| `EBAY_PRODUCTION_CLIENT_SECRET` | eBay API client secret                               |
+| `DISCORD_BOT_SECRET`            | Discord bot token                                    |
+| `HEALTHCHECKS_URL`              | Optional healthchecks.io ping URL, for outage alerts |
 
-Then install the dependencies and mark current listings as already seen:
+Then mark current listings as already seen, so you only get alerts for new ones:
 
 ```bash
-bun install
-bun run index.ts --seed
+bun run seed
 ```
-
-Without the `--seed` step, the first run sends an alert for every matching listing, up to 200.
 
 ## Run
 
 ```bash
-bun run index.ts
+bun start
 ```
 
-This posts real alerts to Discord. If the Pi is also running, you may get duplicates.
+This posts real alerts to Discord. If the Pi is also running, you will get duplicates.
 
-## Deploy
+## Raspberry Pi
 
-See [RASPBERRY_PI_DEPLOYMENT.md](RASPBERRY_PI_DEPLOYMENT.md) for installing, updating, viewing logs and how it recovers from failures.
+```bash
+./deploy/install.sh                                      # install, or apply changes to deploy/
+git pull && sudo systemctl restart ebay-listings-monitor # update
+journalctl -u ebay-listings-monitor -f                   # watch the logs
+```
+
+Listings already sent are recorded in `data/listings.db`. If that file is lost, run `bun run seed` before starting the service again.
+
+| Failure                        | Recovery                                                     |
+| ------------------------------ | ------------------------------------------------------------ |
+| eBay, Discord or internet down | Retried every 30 seconds; unsent listings are kept           |
+| Monitor exits                  | systemd restarts it after 5 seconds                          |
+| Monitor hangs or keeps failing | systemd restarts it after 10 minutes without a working check |
+| Pi freezes                     | The hardware watchdog reboots it                             |
+| Pi loses power or internet     | healthchecks.io sends an alert                               |
