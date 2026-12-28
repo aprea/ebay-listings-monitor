@@ -1,4 +1,4 @@
-import { isWanted, MAX_PRICE, MIN_PRICE } from './filter.ts';
+import { MAX_PRICE, MIN_PRICE } from './filter.ts';
 
 // Unwanted listings are filtered out in filter.ts, not in the query
 const SEARCH_URL = `https://api.ebay.com/buy/browse/v1/item_summary/search?${new URLSearchParams(
@@ -57,7 +57,7 @@ async function getToken(): Promise<string> {
 	return token.value;
 }
 
-// The newest matching listings, newest first
+// The newest listings, newest first
 export async function searchListings(): Promise<Listing[]> {
 	const response = await fetch(SEARCH_URL, {
 		headers: {
@@ -74,7 +74,7 @@ export async function searchListings(): Promise<Listing[]> {
 	const { itemSummaries = [] } = (await response.json()) as {
 		itemSummaries?: Listing[];
 	};
-	return itemSummaries.filter(isWanted);
+	return itemSummaries;
 }
 
 async function failure(action: string, response: Response) {

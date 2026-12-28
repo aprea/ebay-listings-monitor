@@ -1,5 +1,17 @@
 import { expect, test } from 'bun:test';
-import { hasExcludedTerm, isWanted } from './filter.ts';
+import { rejectionReason } from './filter.ts';
+
+const listing = ({
+	title = 'Pokemon Booster Box',
+	price = '300.00',
+	feedback = '100.0' as string | undefined,
+}) => ({
+	itemId: '1',
+	title,
+	itemWebUrl: 'https://www.ebay.com.au/itm/1',
+	price: { value: price },
+	seller: { feedbackPercentage: feedback },
+});
 
 // Real eBay titles, apart from the SV10 one
 const WANTED = [
@@ -35,25 +47,23 @@ const UNWANTED = [
 ];
 
 test.each(WANTED)('keeps %s', (title) => {
-	expect(hasExcludedTerm(title)).toBe(false);
+	expect(rejectionReason(listing({ title }))).toBeNull();
 });
 
 test.each(UNWANTED)('drops %s', (title) => {
-	expect(hasExcludedTerm(title)).toBe(true);
+	expect(rejectionReason(listing({ title }))).toBeString();
 });
 
-test('checks price and seller feedback', () => {
-	const listing = (value: string, feedbackPercentage?: string) => ({
-		itemId: '1',
-		title: 'Pokemon Booster Box',
-		itemWebUrl: 'https://www.ebay.com.au/itm/1',
-		price: { value },
-		seller: { feedbackPercentage },
-	});
-	expect(isWanted(listing('200.00', '95.0'))).toBe(true);
-	expect(isWanted(listing('350.00', '100.0'))).toBe(true);
-	expect(isWanted(listing('199.99', '100.0'))).toBe(false);
-	expect(isWanted(listing('350.01', '100.0'))).toBe(false);
-	expect(isWanted(listing('300.00', '94.9'))).toBe(false);
-	expect(isWanted(listing('300.00'))).toBe(false);
+test('gives the reason', () => {
+	const reason = (values: Parameters<typeof listing>[0]) =>
+		rejectionReason(listing(values));
+	expect(reason({ title: 'Pokemon Abyss Eye Booster Box' })).toBe(
+		'abyss eye'
+	);
+	expect(reason({ price: '200.00', feedback: '95.0' })).toBeNull();
+	expect(reason({ price: '350.00' })).toBeNull();
+	expect(reason({ price: '199.99' })).toBe('price');
+	expect(reason({ price: '350.01' })).toBe('price');
+	expect(reason({ feedback: '94.9' })).toBe('feedback');
+	expect(rejectionReason({ ...listing({}), seller: {} })).toBe('feedback');
 });

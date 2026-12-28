@@ -33,15 +33,26 @@ This posts real alerts to Discord. If the Pi is also running, you will get dupli
 
 Add a word or phrase from its title to `EXCLUDED_TERMS` in `src/filter.ts`, add the title to `src/filter.test.ts`, and run `bun run check`.
 
+## Find out what happened to a listing
+
+Every listing found is recorded with its title, price, seller feedback, and whether it was sent or which filter rejected it:
+
+```bash
+bun run history                  # the latest 50 decisions
+bun run history perfect order    # by title
+bun run history feedback         # by rejection reason
+```
+
 ## Raspberry Pi
 
 ```bash
 ./deploy/install.sh                                      # install, or apply changes to deploy/
 git pull && sudo systemctl restart ebay-listings-monitor # update
 journalctl -u ebay-listings-monitor -f                   # watch the logs
+journalctl -u ebay-listings-monitor --since '2 days ago' -g 'failed|Started|Stopped' # investigate
 ```
 
-Listings already sent are recorded in `data/listings.db`. If that file is lost, run `bun run seed` before starting the service again.
+Logs are kept across reboots, up to 500 MB. Listings are recorded in `data/listings.db`. If that file is lost, run `bun run seed` before starting the service again.
 
 | Failure                        | Recovery                                                     |
 | ------------------------------ | ------------------------------------------------------------ |

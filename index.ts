@@ -1,23 +1,29 @@
-import { isSeen, markSeen } from './src/db.ts';
+import { isSent, record } from './src/db.ts';
 import { sendListing } from './src/discord.ts';
 import { searchListings } from './src/ebay.ts';
+import { rejectionReason } from './src/filter.ts';
 
 // About 2,900 eBay calls a day, against a limit of 5,000
 const CHECK_INTERVAL_MS = 30_000;
 
 async function findNewListings() {
 	const listings = await searchListings();
-	const newListings = listings.filter((listing) => !isSeen(listing.itemId));
-	console.log(`${listings.length} matching, ${newListings.length} new`);
+	const newListings = listings.filter((listing) => {
+		if (isSent(listing.itemId)) return false;
+		const reason = rejectionReason(listing);
+		if (reason) record(listing, reason);
+		return !reason;
+	});
+	console.log(`${listings.length} found, ${newListings.length} new`);
 	return newListings;
 }
 
 async function check() {
-	// Oldest first. A listing is marked as seen only once its alert has been
-	// sent, so if this throws, the rest are picked up by the next check.
+	// Oldest first. A listing is recorded as sent only once its alert has gone
+	// out, so if this throws, the rest are picked up by the next check.
 	for (const listing of (await findNewListings()).reverse()) {
 		await sendListing(listing);
-		markSeen(listing.itemId);
+		record(listing, null);
 		console.log(`Sent: ${listing.title} (${listing.itemId})`);
 		await notifySystemd();
 	}
@@ -37,7 +43,7 @@ async function pingHealthcheck() {
 }
 
 if (process.argv.includes('--seed')) {
-	for (const listing of await findNewListings()) markSeen(listing.itemId);
+	for (const listing of await findNewListings()) record(listing, null);
 	process.exit();
 }
 

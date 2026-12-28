@@ -5,6 +5,7 @@
 	"scripts": {
 		"start": "bun index.ts",
 		"seed": "bun index.ts --seed",
+		"history": "bun history.ts",
 		"check": "tsc && prettier --check . && bun test"
 	},
 	"devDependencies": {

@@ -124,23 +124,19 @@ const EXCLUDED_SET_CODES = `
 	.trim()
 	.split(/\s+/);
 
-const EXCLUSIONS = [...EXCLUDED_TERMS, ...EXCLUDED_SET_CODES].map(
-	(term) => ` ${term} `
-);
+const EXCLUSIONS = [...EXCLUDED_TERMS, ...EXCLUDED_SET_CODES];
 
-export function isWanted({ title, price, seller }: Listing): boolean {
-	const amount = Number(price?.value);
-	return (
-		amount >= MIN_PRICE &&
-		amount <= MAX_PRICE &&
-		Number(seller?.feedbackPercentage) >= MIN_SELLER_FEEDBACK &&
-		!hasExcludedTerm(title)
-	);
-}
+// The filter that rules a listing out, or null if it's wanted
+export function rejectionReason(listing: Listing): string | null {
+	const price = Number(listing.price?.value);
+	const feedback = Number(listing.seller?.feedbackPercentage);
 
-export function hasExcludedTerm(title: string): boolean {
-	const text = ` ${normalise(title)} `;
-	return EXCLUSIONS.some((term) => text.includes(term));
+	// Written so that a missing value (NaN) is rejected
+	if (!(price >= MIN_PRICE && price <= MAX_PRICE)) return 'price';
+	if (!(feedback >= MIN_SELLER_FEEDBACK)) return 'feedback';
+
+	const title = ` ${normalise(listing.title)} `;
+	return EXCLUSIONS.find((term) => title.includes(` ${term} `)) ?? null;
 }
 
 function normalise(title: string): string {
