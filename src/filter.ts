@@ -4,6 +4,16 @@ export const MIN_PRICE = 200;
 export const MAX_PRICE = 350;
 const MIN_SELLER_FEEDBACK = 95;
 
+// Easy to find at full price, so only wanted when unusually cheap
+const RECENT_SETS = [
+	'perfect order',
+	'chaos rising',
+	'rising chaos',
+	'pitch black',
+	'delta reign',
+];
+const RECENT_SET_PRICE = 250; // must be under this
+
 // Whole words or phrases that rule a listing out, matched against the title
 // after normalise(): lower case, with punctuation as spaces
 const EXCLUDED_TERMS = [
@@ -136,7 +146,16 @@ export function rejectionReason(listing: Listing): string | null {
 	if (!(feedback >= MIN_SELLER_FEEDBACK)) return 'feedback';
 
 	const title = ` ${normalise(listing.title)} `;
-	return EXCLUSIONS.find((term) => title.includes(` ${term} `)) ?? null;
+	const inTitle = (term: string) => title.includes(` ${term} `);
+
+	const exclusion = EXCLUSIONS.find(inTitle);
+	if (exclusion) return exclusion;
+
+	const recentSet = RECENT_SETS.find(inTitle);
+	if (recentSet && price >= RECENT_SET_PRICE) {
+		return `${recentSet} not under $${RECENT_SET_PRICE}`;
+	}
+	return null;
 }
 
 function normalise(title: string): string {

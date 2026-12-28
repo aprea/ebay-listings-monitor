@@ -3,7 +3,7 @@ import { rejectionReason } from './filter.ts';
 
 const listing = ({
 	title = 'Pokemon Booster Box',
-	price = '300.00',
+	price = '240.00',
 	feedback = '100.0' as string | undefined,
 }) => ({
 	itemId: '1',
@@ -54,9 +54,22 @@ test.each(UNWANTED)('drops %s', (title) => {
 	expect(rejectionReason(listing({ title }))).toBeString();
 });
 
+const reason = (values: Parameters<typeof listing>[0]) =>
+	rejectionReason(listing(values));
+
+test('wants recent sets only when under $250', () => {
+	const title = 'Pokémon TCG: Mega Evolution – Delta Reign Booster Box';
+	expect(reason({ title, price: '249.99' })).toBeNull();
+	expect(reason({ title, price: '250.00' })).toBe(
+		'delta reign not under $250'
+	);
+
+	// Other sets keep the normal limit
+	const older = 'Pokemon Chilling Reign Booster Box';
+	expect(reason({ title: older, price: '349.00' })).toBeNull();
+});
+
 test('gives the reason', () => {
-	const reason = (values: Parameters<typeof listing>[0]) =>
-		rejectionReason(listing(values));
 	expect(reason({ title: 'Pokemon Abyss Eye Booster Box' })).toBe(
 		'abyss eye'
 	);
