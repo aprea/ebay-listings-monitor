@@ -1,18 +1,30 @@
-import cron from 'node-cron';
 import eBayApi from 'ebay-api';
 import { type components } from 'ebay-api/lib/types/restful/specs/buy_browse_v1_oas3.js';
-import {
-	Client,
-	Events,
-	GatewayIntentBits,
-	TextChannel,
-	EmbedBuilder,
-} from 'discord.js';
+import { EmbedBuilder, REST, Routes } from 'discord.js';
 import { db } from './src/db/index.ts';
 import { listingsTable } from './src/db/schema.ts';
-import path from 'path';
 
-const HEARTBEAT_FILE = path.join(process.cwd(), 'heartbeat.txt');
+const DISCORD_CHANNEL_ID = '1378646860612505692';
+const CHECK_INTERVAL_MS = 60_000;
+const EBAY_TIMEOUT_MS = 15_000;
+const EBAY_ATTEMPTS = 3;
+// Stop sending for this check after this many failures in a row
+const MAX_CONSECUTIVE_SEND_FAILURES = 3;
+
+// Start afresh if nothing has worked for this long, in case our state is at fault
+const MAX_FAILING_MS = 30 * 60_000;
+
+type Listing = components['schemas']['ItemSummary'];
+
+// Exit on anything unexpected; systemd restarts us
+process.on('unhandledRejection', (reason) => {
+	console.error(`Unhandled rejection: ${errorMessage(reason)}`);
+	process.exit(1);
+});
+process.on('uncaughtException', (error) => {
+	console.error(`Uncaught exception: ${errorMessage(error)}`);
+	process.exit(1);
+});
 
 // Check for --seed argument
 const isSeedMode = process.argv.includes('--seed');
@@ -27,26 +39,13 @@ const ebayClient = new eBayApi({
 });
 
 ebayClient.req.instance.interceptors.request.use((config) => {
-	config.timeout = 3000;
+	config.timeout = EBAY_TIMEOUT_MS;
 	return config;
 });
 
-// Initialize Discord client only if not in seed mode
-const discordClient = isSeedMode
-	? null
-	: new Client({
-			intents: [
-				GatewayIntentBits.Guilds,
-				GatewayIntentBits.GuildMessages,
-			],
-		});
-
-// Start Discord bot only if not in seed mode
-if (!isSeedMode && discordClient) {
-	discordClient.login(process.env.DISCORD_BOT_SECRET);
-}
-
-let discordChannel: TextChannel | null = null;
+// Notifications only need Discord's REST API, so there is no gateway connection
+// to keep alive. The client handles rate limits, timeouts and retries.
+const discord = new REST({ timeout: 15_000, retries: 3 });
 
 const FOREIGN_SET_SYMBOLS = [
 	// Sun and Moon era
@@ -113,59 +112,6 @@ const FOREIGN_SET_SYMBOLS = [
 const MIN_PRICE = 200; // Minimum price in AUD
 const MAX_PRICE = 350; // Maximum price in AUD
 
-// Discord ready event (only if not in seed mode)
-if (!isSeedMode && discordClient) {
-	discordClient.once(Events.ClientReady, async () => {
-		console.log('Discord bot is ready!');
-		// Get channel by ID
-		const channel = discordClient.channels.cache.get('1378646860612505692');
-
-		if (channel && channel instanceof TextChannel) {
-			discordChannel = channel;
-			console.log('Discord channel connected');
-
-			// Update heartbeat file
-			await updateHeartbeat();
-
-			// Schedule the monitoring task to run every minute
-			const task = cron.schedule('* * * * *', monitorListings, {
-				noOverlap: true,
-				timezone: 'UTC',
-			});
-
-			task.on('execution:overlap', () => {
-				console.error('Previous task still running, overlap detected');
-				process.exit(1);
-			});
-
-			task.on('execution:failed', (ctx) => {
-				console.error(
-					'Execution failed with error:',
-					ctx.execution?.error?.message
-				);
-				process.exit(1);
-			});
-		} else {
-			console.error('Discord channel not found');
-			process.exit(1);
-		}
-	});
-}
-
-// If in seed mode, run immediately
-if (isSeedMode) {
-	console.log('Running in seed mode - Discord notifications disabled');
-	monitorListings()
-		.then(() => {
-			console.log('Seeding complete');
-			process.exit(0);
-		})
-		.catch((error) => {
-			console.error('Seeding failed:', error);
-			process.exit(1);
-		});
-}
-
 // Get all processed listing IDs from database
 async function getProcessedListingIds(): Promise<Set<string>> {
 	const processedListings = await db
@@ -185,17 +131,10 @@ async function insertListings(itemIds: string[]): Promise<void> {
 }
 
 // Send Discord notification
-async function sendDiscordNotification(
-	item: components['schemas']['ItemSummary']
-) {
-	if (!discordChannel) {
-		console.error('Discord channel not available');
-		return;
-	}
-
+async function sendDiscordNotification(item: Listing) {
 	const embed = new EmbedBuilder()
-		.setTitle(item.title || 'Unknown Title')
-		.setURL(item.itemWebUrl || '')
+		.setTitle((item.title || 'Unknown Title').slice(0, 256))
+		.setURL(item.itemWebUrl || null)
 		.setColor(0x0099ff)
 		.addFields(
 			{
@@ -225,13 +164,15 @@ async function sendDiscordNotification(
 		embed.setThumbnail(item.image.imageUrl);
 	}
 
-	await discordChannel.send({ embeds: [embed] });
+	// Set every time: the client discards its token after a single 401 response
+	discord.setToken(process.env.DISCORD_BOT_SECRET || '');
+	await discord.post(Routes.channelMessages(DISCORD_CHANNEL_ID), {
+		body: { embeds: [embed.toJSON()] },
+	});
 }
 
 // Calculate total price including shipping
-function calculateTotalPrice(
-	item: components['schemas']['ItemSummary']
-): string {
+function calculateTotalPrice(item: Listing): string {
 	const itemPrice = parseFloat(item.price?.value || '0');
 	const shippingPrice = parseFloat(
 		item.shippingOptions?.[0]?.shippingCost?.value || '0'
@@ -239,103 +180,144 @@ function calculateTotalPrice(
 	return (itemPrice + shippingPrice).toFixed(2);
 }
 
-// Function to update heartbeat using Bun APIs
-async function updateHeartbeat() {
-	const timestamp = new Date().toISOString();
-	await Bun.write(HEARTBEAT_FILE, timestamp);
-	console.log(`Heartbeat updated: ${timestamp}`);
+function errorMessage(error: unknown): string {
+	const { message, code, cause } = (error ?? {}) as {
+		message?: string;
+		code?: string;
+		cause?: unknown;
+	};
+	const text = (message || code || String(error)).slice(0, 300);
+	return cause ? `${text} (cause: ${errorMessage(cause)})` : text;
+}
 
-	if (process.env.HEALTHCHECKS_URL) {
-		await fetch(process.env.HEALTHCHECKS_URL);
+// Tell systemd that the loop is still turning (even if a check failed). If these
+// stop for longer than WatchdogSec, systemd kills and restarts the process.
+async function updateHeartbeat() {
+	if (!process.env.NOTIFY_SOCKET) return;
+	const child = Bun.spawn(['systemd-notify', 'WATCHDOG=1'], {
+		stdout: 'ignore',
+		timeout: 10_000,
+	});
+	await child.exited;
+}
+
+// Tell healthchecks.io that a check succeeded. Never fails the monitor.
+async function pingHealthcheck() {
+	if (!process.env.HEALTHCHECKS_URL) return;
+	try {
+		await fetch(process.env.HEALTHCHECKS_URL, {
+			signal: AbortSignal.timeout(10_000),
+		});
+	} catch (error) {
+		console.warn(`Healthcheck ping failed: ${errorMessage(error)}`);
 	}
+}
+
+async function searchListings(): Promise<Listing[]> {
+	const exclusions = FOREIGN_SET_SYMBOLS.map((symbol) => `-${symbol}`).join(
+		' '
+	);
+
+	for (let attempt = 1; ; attempt++) {
+		try {
+			const result = (await ebayClient.buy.browse.search({
+				limit: '200',
+				q: `(Pokémon, Pokemon) booster box -japanese -japan -jp -empty -korean -etb -metazoo -thai -chinese -equivalent -collection -bundle -"elite trainer box" -"high class" -sticker -stickers -"ex box" -tin -blister -opened -unsealed -used -"uk exclusive" -"vstar universe" -"half booster box" ${exclusions}`,
+				sort: 'newlyListed',
+				filter: `buyingOptions:FIXED_PRICE,itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
+			})) as components['schemas']['SearchPagedCollection'];
+			return result.itemSummaries ?? [];
+		} catch (error) {
+			if (attempt >= EBAY_ATTEMPTS) throw error;
+			console.warn(
+				`eBay search attempt ${attempt} failed: ${errorMessage(error)}`
+			);
+			await Bun.sleep(attempt * 2_000);
+		}
+	}
+}
+
+function isWanted(item: Listing): boolean {
+	// Skip sellers with feedback below 95%
+	if (parseFloat(item.seller?.feedbackPercentage || '0') < 95) return false;
+
+	// Skip listings with price below minimum or above maximum
+	const price = item.price?.value ? parseFloat(item.price.value) : null;
+	return price === null || (price >= MIN_PRICE && price <= MAX_PRICE);
 }
 
 // Main monitoring function
 async function monitorListings() {
-	try {
-		console.log(
-			`[${new Date().toISOString()}] Checking for new listings...`
-		);
+	const processedIds = await getProcessedListingIds();
+	const listings = await searchListings();
+	const newListings = listings.filter(
+		(item) =>
+			item.itemId && !processedIds.has(item.itemId) && isWanted(item)
+	);
 
-		// Fetch all processed item IDs once at the start
-		const processedIds = await getProcessedListingIds();
-		console.log(`Already tracking ${processedIds.size} listings`);
+	console.log(
+		`[${new Date().toISOString()}] ${listings.length} found, ${processedIds.size} tracked, ${newListings.length} new`
+	);
 
-		const foreignSetSymbolsExclusions = FOREIGN_SET_SYMBOLS.map(
-			(symbol) => `-${symbol}`
-		).join(' ');
+	if (isSeedMode) {
+		await insertListings(newListings.map((item) => item.itemId!));
+		console.log(`Seeded ${newListings.length} listings into database`);
+		return;
+	}
 
-		const listings = (await ebayClient.buy.browse.search({
-			limit: '200',
-			q: `(Pokémon, Pokemon) booster box -japanese -japan -jp -empty -korean -etb -metazoo -thai -chinese -equivalent -collection -bundle -"elite trainer box" -"high class" -sticker -stickers -"ex box" -tin -blister -opened -unsealed -used -"uk exclusive" -"vstar universe" -"half booster box" ${foreignSetSymbolsExclusions}`,
-			sort: 'newlyListed',
-			filter: `buyingOptions:FIXED_PRICE,itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
-		})) as components['schemas']['SearchPagedCollection'];
-
-		if (!listings.itemSummaries || listings.itemSummaries.length === 0) {
-			console.log('No listings found');
-			return;
+	// Oldest first. A listing is only recorded once its notification has been
+	// sent, so anything that fails here is retried on the next check.
+	let failures = 0;
+	let consecutiveFailures = 0;
+	for (const item of newListings.reverse()) {
+		try {
+			await sendDiscordNotification(item);
+			consecutiveFailures = 0;
+		} catch (error) {
+			failures++;
+			console.error(
+				`Failed to notify for ${item.itemId}: ${errorMessage(error)}`
+			);
+			if (++consecutiveFailures >= MAX_CONSECUTIVE_SEND_FAILURES) break;
+			continue;
 		}
-
-		console.log(`Found ${listings.itemSummaries.length} listings`);
-
-		// Collect new listings to process
-		const newListings: components['schemas']['ItemSummary'][] = [];
-
-		for (const item of listings.itemSummaries) {
-			if (!item.itemId) continue;
-
-			// Skip sellers with feedback below 95%
-			const feedbackPercentage = item.seller?.feedbackPercentage
-				? parseFloat(item.seller.feedbackPercentage)
-				: 0;
-
-			if (feedbackPercentage < 95) {
-				console.log(
-					`Skipping listing from seller with ${feedbackPercentage}% feedback: ${item.title}`
-				);
-				continue;
-			}
-
-			// Skip listings with price below minimum or above maximum
-			if (
-				item.price?.value &&
-				(parseFloat(item.price.value) < MIN_PRICE ||
-					parseFloat(item.price.value) > MAX_PRICE)
-			) {
-				console.log(
-					`Skipping listing with price out of range: ${item.title} (${item.price.value})`
-				);
-				continue;
-			}
-
-			// Check if we've already processed this listing using Set lookup (O(1))
-			if (!processedIds.has(item.itemId)) {
-				newListings.push(item);
-			}
-		}
-
-		console.log(`${newListings.length} new listings to process`);
-
-		if (newListings.length === 0) return;
-
-		// Batch insert all new listings into database
-		const newItemIds = newListings.map((item) => item.itemId!);
-		await insertListings(newItemIds);
-
-		// Send Discord notifications for each new listing
-		for (const item of newListings) {
-			console.log(`New listing found: ${item.title} (${item.itemId})`);
-			// Skip notifications in seed mode
-			if (!isSeedMode) {
-				await sendDiscordNotification(item);
-			}
-		}
-
-		if (isSeedMode) {
-			console.log(`Seeded ${newListings.length} listings into database`);
-		}
-	} finally {
+		await insertListings([item.itemId!]);
+		console.log(`Notified: ${item.title} (${item.itemId})`);
 		await updateHeartbeat();
 	}
+	if (failures > 0) throw new Error(`${failures} notification(s) failed`);
 }
+
+async function main() {
+	if (isSeedMode) {
+		console.log('Running in seed mode - Discord notifications disabled');
+		await monitorListings();
+		process.exit(0);
+	}
+
+	console.log('Monitor started');
+	let lastSuccess = Date.now();
+
+	// One check at a time, aligned to the minute. Deliberately not node-cron:
+	// v4.1.0 can wedge permanently when a timer fires a millisecond early.
+	while (true) {
+		try {
+			await monitorListings();
+			lastSuccess = Date.now();
+			await pingHealthcheck();
+		} catch (error) {
+			console.error(
+				`[${new Date().toISOString()}] Check failed, retrying next minute: ${errorMessage(error)}`
+			);
+			if (Date.now() - lastSuccess > MAX_FAILING_MS) {
+				throw new Error(
+					'No successful check in 30 minutes, restarting'
+				);
+			}
+		}
+		await updateHeartbeat();
+		await Bun.sleep(CHECK_INTERVAL_MS - (Date.now() % CHECK_INTERVAL_MS));
+	}
+}
+
+main();

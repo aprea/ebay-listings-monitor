@@ -1,0 +1,23 @@
+[Unit]
+Description=eBay listings monitor
+Wants=network-online.target
+After=network-online.target postgresql.service
+# Never give up restarting
+StartLimitIntervalSec=0
+
+[Service]
+User=chrisaprea
+WorkingDirectory=/home/chrisaprea/git/ebay-listings-monitor
+Environment=NODE_ENV=production
+ExecStart=/home/chrisaprea/.bun/bin/bun index.ts
+Restart=always
+RestartSec=5
+# Restart if the monitor stops sending heartbeats (normally one a minute)
+WatchdogSec=5min
+WatchdogSignal=SIGKILL
+NotifyAccess=all
+TimeoutStopSec=15
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

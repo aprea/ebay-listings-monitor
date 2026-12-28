@@ -36,7 +36,8 @@ bunx prettier --write .
 ### Core Components
 
 1. **Main Application** (`index.ts`): 
-   - Runs every minute via cron schedule
+   - Runs every minute in a sequential loop (not node-cron: v4.1.0 can wedge when a timer fires early)
+   - A failed check is logged and retried the next minute; it does not exit the process
    - Searches eBay for English Pokémon booster boxes with complex filters
    - Filters sellers by feedback percentage (≥95% required)
    - Tracks processed listings to avoid duplicate notifications
@@ -49,14 +50,15 @@ bunx prettier --write .
 
 3. **Integration Points**:
    - **eBay API**: Searches with limit of 50 items, sorted by newest
-   - **Discord Bot**: Sends embedded notifications with price, shipping, images
-   - **Cron Scheduling**: Runs monitoring task every minute
+   - **Discord Bot**: Uses the REST API only (no gateway login); sends embedded notifications with price, shipping, images
+   - **systemd** (`deploy/`): Restarts the monitor if it exits, or if it stops sending watchdog heartbeats
+   - **healthchecks.io**: Pinged only after a successful check
    - **Database**: Tracks all processed listings using Set-based lookups
 
 ### Performance Optimizations
 - Single database query to fetch all processed listings at startup
 - Set data structure for O(1) duplicate checking
-- Batch database inserts for new listings
+- Listings are recorded only after their notification is sent, so failed sends are retried
 - Early exit when no new listings found
 
 ### Environment Variables Required
