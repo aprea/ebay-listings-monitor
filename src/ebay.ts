@@ -1,14 +1,13 @@
 import { MAX_PRICE, MIN_PRICE } from './filter.ts';
 
 // Unwanted listings are filtered out in filter.ts, not in the query
-const SEARCH_URL = `https://api.ebay.com/buy/browse/v1/item_summary/search?${new URLSearchParams(
-	{
-		q: '(Pokémon, Pokemon) booster box',
-		filter: `buyingOptions:{FIXED_PRICE},itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
-		sort: 'newlyListed',
-		limit: '200',
-	}
-)}`;
+const SEARCH_URL = 'https://api.ebay.com/buy/browse/v1/item_summary/search';
+const SEARCH = {
+	q: '(Pokémon, Pokemon) booster box',
+	filter: `buyingOptions:{FIXED_PRICE},itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
+	sort: 'newlyListed',
+};
+const PAGE_SIZE = 200; // eBay's maximum
 
 // The parts we use of eBay's ItemSummary
 export interface Listing {
@@ -57,9 +56,14 @@ async function getToken(): Promise<string> {
 	return token.value;
 }
 
-// The newest listings, newest first
-export async function searchListings(): Promise<Listing[]> {
-	const response = await fetch(SEARCH_URL, {
+// One page of listings, newest first. Page 0 is the newest.
+export async function searchListings(page: number) {
+	const params = new URLSearchParams({
+		...SEARCH,
+		limit: String(PAGE_SIZE),
+		offset: String(page * PAGE_SIZE),
+	});
+	const response = await fetch(`${SEARCH_URL}?${params}`, {
 		headers: {
 			Authorization: `Bearer ${await getToken()}`,
 			'X-EBAY-C-MARKETPLACE-ID': 'EBAY_AU',
@@ -71,10 +75,11 @@ export async function searchListings(): Promise<Listing[]> {
 	if (response.status === 401) token.expiresAt = 0;
 	if (!response.ok) throw await failure('search', response);
 
-	const { itemSummaries = [] } = (await response.json()) as {
+	const { itemSummaries = [], next } = (await response.json()) as {
 		itemSummaries?: Listing[];
+		next?: string;
 	};
-	return itemSummaries;
+	return { listings: itemSummaries, hasMore: Boolean(next) };
 }
 
 async function failure(action: string, response: Response) {
