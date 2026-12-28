@@ -224,7 +224,7 @@ async function searchListings(): Promise<Listing[]> {
 				limit: '200',
 				q: `(Pokémon, Pokemon) booster box -japanese -japan -jp -empty -korean -etb -metazoo -thai -chinese -equivalent -collection -bundle -"elite trainer box" -"high class" -sticker -stickers -"ex box" -tin -blister -opened -unsealed -used -"uk exclusive" -"vstar universe" -"half booster box" ${exclusions}`,
 				sort: 'newlyListed',
-				filter: `buyingOptions:FIXED_PRICE,itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
+				filter: `buyingOptions:{FIXED_PRICE},itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
 			})) as components['schemas']['SearchPagedCollection'];
 			return result.itemSummaries ?? [];
 		} catch (error) {
