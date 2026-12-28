@@ -7,6 +7,7 @@ The monitor runs as a systemd service. It needs Bun, PostgreSQL and a `.env` fil
 ```bash
 bun install
 bunx drizzle-kit push
+bun run index.ts --seed   # new database only: skip alerts for current listings
 ./deploy/install.sh
 ```
 
