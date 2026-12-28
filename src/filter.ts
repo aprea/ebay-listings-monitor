@@ -40,7 +40,6 @@ const EXCLUDED_TERMS = [
 	'valentines',
 	'mystery box',
 	'high class',
-	'highclass',
 	'gem pack',
 	'enhanced expansion',
 
@@ -148,6 +147,7 @@ function normalise(title: string): string {
 	return title
 		.normalize('NFD')
 		.replace(/[\u0300-\u036f'’]/g, '') // accents and apostrophes
+		.replace(/([a-z])([A-Z])/g, '$1 $2') // "CelebrationJapanese"
 		.toLowerCase()
 		.replace(/\b(\d+)x(?=[a-z])/g, '$1x ') // "10xJapanese"
 		.replace(/[^a-z0-9]+/g, ' ')

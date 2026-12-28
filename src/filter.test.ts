@@ -18,6 +18,8 @@ const UNWANTED = [
 	'Pokémon M6a: MEGA Expansion 30th Celebration Booster Box',
 	'2 x Pokémon TCG 30th Celebration Booster Box 6pk',
 	'Lot 2 Booster Box Pokémon 30th Anniversary Celebration Featory Sealed IN STOCK',
+	'MEGA Pokémon TCG 30th CelebrationJapanese Booster Box',
+	'Pokémon TCG Mega Dream ex HighClass Booster Box Sealed w/shrink *Authentic*',
 	'Pokemon SV10 Booster Box Sealed',
 	'2 X MEGA M5 ABYSS EYE - POKEMON TCG - BOOSTER BOX',
 	'#001 - Pokemon Mega Dream ex Booster Box ',
