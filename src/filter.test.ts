@@ -1,0 +1,54 @@
+import { expect, test } from 'bun:test';
+import { hasExcludedTerm, isWanted } from './filter.ts';
+
+// Real eBay titles
+const WANTED = [
+	'Pokémon TCG Booster Box - M3 Perfect Order sealed',
+	'[Sealed] Pokémon TCG - Mega Evolution ME06 - Delta Reign Booster Box',
+	'[PRE-ORDER] POKÉMON TCG: Mega Evolution 7 Flowing Fists - Booster Box',
+	'Pokémon TCG Delta Reign – Sealed 36 pack Booster Box + Protective Acrylic Case',
+	'Pokemon TCG: Perfect Order - Booster Box (PROTECTOR + FREE SHIPPING)',
+	'Pokémon TCG Mega Evolution—Delta Reign Booster Box 36 Packs English with case',
+	'Pokémon TCG Mega Evolution Pitch Black Booster Box Cards SEALED 36x Packs',
+	'Pokémon TCG Chilling Reign Booster Box. 120 Cards, In English 🩵',
+];
+
+const UNWANTED = [
+	'2 BOXES Pokemon Card Aura Seeker M7 Booster Box Sealed Hadou Seeker AU Seller',
+	'Pokémon M6a: MEGA Expansion 30th Celebration Booster Box',
+	'2 X MEGA M5 ABYSS EYE - POKEMON TCG - BOOSTER BOX',
+	'#001 - Pokemon Mega Dream ex Booster Box ',
+	'Pokemon Black Bolt Booster Box Deluxe (JPN)',
+	'Pokémon TCG: Sword & Shield- S9-I Star Birth (Indonesian), Booster Box x1',
+	'10xJapanese Pokemon SML Booster Box Magnetic Acrylic Case (Vstar,Climax,Shiny V)',
+	'Pokemon TCG Sword Shield Build Battle Box 2020 Zacian Booster Sealed',
+	'Pokémon TCG Unova Heavy Hitters Premium Box S&V B&W Booster Promo',
+	'Pokémon Mega Evolutions Pitch Black Half Booster Display Box 18 Packs',
+	"💓 PRESALE 3 X Pokemon TCG Valentine's Box 2027 Collect & Share 20 Booster Packs",
+	'Pokémon TCG Surging Sparks Booster Bundle+Elite Trainer box 2-Pack',
+	'10x Acrylic Display Case for Pokémon Booster Box - Protective Storage Display',
+];
+
+test.each(WANTED)('keeps %s', (title) => {
+	expect(hasExcludedTerm(title)).toBe(false);
+});
+
+test.each(UNWANTED)('drops %s', (title) => {
+	expect(hasExcludedTerm(title)).toBe(true);
+});
+
+test('checks price and seller feedback', () => {
+	const listing = (value: string, feedbackPercentage?: string) => ({
+		itemId: '1',
+		title: 'Pokemon Booster Box',
+		itemWebUrl: 'https://www.ebay.com.au/itm/1',
+		price: { value },
+		seller: { feedbackPercentage },
+	});
+	expect(isWanted(listing('200.00', '95.0'))).toBe(true);
+	expect(isWanted(listing('350.00', '100.0'))).toBe(true);
+	expect(isWanted(listing('199.99', '100.0'))).toBe(false);
+	expect(isWanted(listing('350.01', '100.0'))).toBe(false);
+	expect(isWanted(listing('300.00', '94.9'))).toBe(false);
+	expect(isWanted(listing('300.00'))).toBe(false);
+});

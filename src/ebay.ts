@@ -1,55 +1,9 @@
-const MIN_PRICE = 200;
-const MAX_PRICE = 350;
-const MIN_SELLER_FEEDBACK = 95;
+import { isWanted, MAX_PRICE, MIN_PRICE } from './filter.ts';
 
-const EXCLUDED_TERMS = [
-	'japanese',
-	'japan',
-	'jp',
-	'empty',
-	'korean',
-	'etb',
-	'metazoo',
-	'thai',
-	'chinese',
-	'equivalent',
-	'collection',
-	'bundle',
-	'elite trainer box',
-	'high class',
-	'sticker',
-	'stickers',
-	'ex box',
-	'tin',
-	'blister',
-	'opened',
-	'unsealed',
-	'used',
-	'uk exclusive',
-	'vstar universe',
-	'half booster box',
-];
-
-// Sets that were only released outside the English-language market
-const FOREIGN_SETS = `
-	sm1 sm1+ sm2 sm2+ sm4 sm4+ sm5 sm5+ sm6a sm6b sm7a sm7b sm8a sm8b sm9a sm9b
-	sm10a sm10b sm11a sm11b sm12a
-	s1a s2a s3a s4a s5a s6a s7r s8a s8b s9a s10a s10b s11a s12a
-	sv1a sv1b sv1s sv2a sv2p sv3a sv4a sv4k sv5a sv5k sv5m sv6a sv7a sv8a sv9a
-	sv10 sv11b sv11w
-	as2a as4a
-`
-	.trim()
-	.split(/\s+/);
-
+// Unwanted listings are filtered out in filter.ts, not in the query
 const SEARCH_URL = `https://api.ebay.com/buy/browse/v1/item_summary/search?${new URLSearchParams(
 	{
-		q: [
-			'(Pokémon, Pokemon) booster box',
-			...[...EXCLUDED_TERMS, ...FOREIGN_SETS].map((term) =>
-				term.includes(' ') ? `-"${term}"` : `-${term}`
-			),
-		].join(' '),
+		q: '(Pokémon, Pokemon) booster box',
 		filter: `buyingOptions:{FIXED_PRICE},itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
 		sort: 'newlyListed',
 		limit: '200',
@@ -121,15 +75,6 @@ export async function searchListings(): Promise<Listing[]> {
 		itemSummaries?: Listing[];
 	};
 	return itemSummaries.filter(isWanted);
-}
-
-function isWanted({ price, seller }: Listing): boolean {
-	const amount = Number(price?.value);
-	return (
-		amount >= MIN_PRICE &&
-		amount <= MAX_PRICE &&
-		Number(seller?.feedbackPercentage) >= MIN_SELLER_FEEDBACK
-	);
 }
 
 async function failure(action: string, response: Response) {

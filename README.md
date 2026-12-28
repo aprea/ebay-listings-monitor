@@ -2,7 +2,7 @@
 
 Checks eBay Australia every 30 seconds for new Pokémon booster box listings between $200 and $350 AUD, and posts each one to a Discord channel. It runs on a Raspberry Pi as a systemd service.
 
-Only fixed-price listings located in Australia, from sellers with at least 95% feedback, are included. The search terms and filters are in `src/ebay.ts`, and the Discord channel is in `src/discord.ts`.
+Only fixed-price listings located in Australia, from sellers with at least 95% feedback, are included. Foreign-language sets and products other than full booster boxes are filtered out by title. The filters are in `src/filter.ts`, and the Discord channel is in `src/discord.ts`.
 
 ## Setup
 
@@ -28,6 +28,10 @@ bun start
 ```
 
 This posts real alerts to Discord. If the Pi is also running, you will get duplicates.
+
+## Filter a listing out
+
+Add a word or phrase from its title to `EXCLUDED_TERMS` in `src/filter.ts`, add the title to `src/filter.test.ts`, and run `bun run check`.
 
 ## Raspberry Pi
 
