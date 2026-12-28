@@ -2,7 +2,7 @@
 
 Checks eBay Australia every 30 seconds for new Pokémon booster box listings between $200 and $350 AUD, and posts each one to a Discord channel. It runs on a Raspberry Pi as a systemd service.
 
-Only fixed-price listings located in Australia, from sellers with at least 95% feedback, are included. Recent sets, which are easy to find, are only included under a lower limit for each set. Foreign-language sets and products other than full booster boxes are filtered out by title. The filters are in `src/filter.ts`, and the Discord channel is in `src/discord.ts`.
+Only fixed-price listings located in Australia, from sellers with at least 95% feedback, are included. Some sets are only included under a lower price, listed in `SET_PRICE_LIMITS`. Foreign-language sets and products other than full booster boxes are filtered out by title. The filters are in `src/filter.ts`, and the Discord channel is in `src/discord.ts`.
 
 ## Setup
 

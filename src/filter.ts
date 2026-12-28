@@ -4,8 +4,8 @@ export const MIN_PRICE = 200;
 export const MAX_PRICE = 350;
 const MIN_SELLER_FEEDBACK = 95;
 
-// Easy to find at full price, so only wanted when under these prices
-const RECENT_SETS = {
+// Sets that are easy to find, so only wanted when under these prices
+const SET_PRICE_LIMITS = {
 	'perfect order': 250,
 	'chaos rising': 250,
 	'rising chaos': 250,
@@ -151,7 +151,7 @@ export function rejectionReason(listing: Listing): string | null {
 	const exclusion = EXCLUSIONS.find(inTitle);
 	if (exclusion) return exclusion;
 
-	for (const [set, limit] of Object.entries(RECENT_SETS)) {
+	for (const [set, limit] of Object.entries(SET_PRICE_LIMITS)) {
 		if (inTitle(set) && price >= limit) return `${set} not under $${limit}`;
 	}
 	return null;

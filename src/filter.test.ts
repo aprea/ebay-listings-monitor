@@ -57,7 +57,7 @@ test.each(UNWANTED)('drops %s', (title) => {
 const reason = (values: Parameters<typeof listing>[0]) =>
 	rejectionReason(listing(values));
 
-test('wants recent sets only when under their limit', () => {
+test('applies price limits for specific sets', () => {
 	const title = 'Pokémon TCG: Mega Evolution – Delta Reign Booster Box';
 	expect(reason({ title, price: '249.99' })).toBeNull();
 	expect(reason({ title, price: '250.00' })).toBe(
