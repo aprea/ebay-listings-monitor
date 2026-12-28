@@ -57,11 +57,17 @@ test.each(UNWANTED)('drops %s', (title) => {
 const reason = (values: Parameters<typeof listing>[0]) =>
 	rejectionReason(listing(values));
 
-test('wants recent sets only when under $250', () => {
+test('wants recent sets only when under their limit', () => {
 	const title = 'Pokémon TCG: Mega Evolution – Delta Reign Booster Box';
 	expect(reason({ title, price: '249.99' })).toBeNull();
 	expect(reason({ title, price: '250.00' })).toBe(
 		'delta reign not under $250'
+	);
+
+	const preorder = 'PREORDER:Pokemon TCG Flowing Fists Booster Box English';
+	expect(reason({ title: preorder, price: '269.99' })).toBeNull();
+	expect(reason({ title: preorder, price: '270.00' })).toBe(
+		'flowing fists not under $270'
 	);
 
 	// Other sets keep the normal limit

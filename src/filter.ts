@@ -4,15 +4,15 @@ export const MIN_PRICE = 200;
 export const MAX_PRICE = 350;
 const MIN_SELLER_FEEDBACK = 95;
 
-// Easy to find at full price, so only wanted when unusually cheap
-const RECENT_SETS = [
-	'perfect order',
-	'chaos rising',
-	'rising chaos',
-	'pitch black',
-	'delta reign',
-];
-const RECENT_SET_PRICE = 250; // must be under this
+// Easy to find at full price, so only wanted when under these prices
+const RECENT_SETS = {
+	'perfect order': 250,
+	'chaos rising': 250,
+	'rising chaos': 250,
+	'pitch black': 250,
+	'delta reign': 250,
+	'flowing fists': 270,
+};
 
 // Whole words or phrases that rule a listing out, matched against the title
 // after normalise(): lower case, with punctuation as spaces
@@ -151,9 +151,8 @@ export function rejectionReason(listing: Listing): string | null {
 	const exclusion = EXCLUSIONS.find(inTitle);
 	if (exclusion) return exclusion;
 
-	const recentSet = RECENT_SETS.find(inTitle);
-	if (recentSet && price >= RECENT_SET_PRICE) {
-		return `${recentSet} not under $${RECENT_SET_PRICE}`;
+	for (const [set, limit] of Object.entries(RECENT_SETS)) {
+		if (inTitle(set) && price >= limit) return `${set} not under $${limit}`;
 	}
 	return null;
 }
