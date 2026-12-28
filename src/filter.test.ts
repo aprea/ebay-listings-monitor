@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { hasExcludedTerm, isWanted } from './filter.ts';
 
-// Real eBay titles
+// Real eBay titles, apart from the SV10 one
 const WANTED = [
 	'Pokémon TCG Booster Box - M3 Perfect Order sealed',
 	'[Sealed] Pokémon TCG - Mega Evolution ME06 - Delta Reign Booster Box',
@@ -16,6 +16,9 @@ const WANTED = [
 const UNWANTED = [
 	'2 BOXES Pokemon Card Aura Seeker M7 Booster Box Sealed Hadou Seeker AU Seller',
 	'Pokémon M6a: MEGA Expansion 30th Celebration Booster Box',
+	'2 x Pokémon TCG 30th Celebration Booster Box 6pk',
+	'Lot 2 Booster Box Pokémon 30th Anniversary Celebration Featory Sealed IN STOCK',
+	'Pokemon SV10 Booster Box Sealed',
 	'2 X MEGA M5 ABYSS EYE - POKEMON TCG - BOOSTER BOX',
 	'#001 - Pokemon Mega Dream ex Booster Box ',
 	'Pokemon Black Bolt Booster Box Deluxe (JPN)',
