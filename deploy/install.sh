@@ -4,7 +4,6 @@ set -eu
 cd "$(dirname "$0")"
 
 sudo install -Dm644 ebay-listings-monitor.service /etc/systemd/system/ebay-listings-monitor.service
-sudo install -Dm644 postgresql-restart.conf /etc/systemd/system/postgresql@.service.d/restart.conf
 sudo install -Dm644 hardware-watchdog.conf /etc/systemd/system.conf.d/hardware-watchdog.conf
 sudo install -Dm644 99-panic-reboot.conf /etc/sysctl.d/99-panic-reboot.conf
 

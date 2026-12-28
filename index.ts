@@ -1,13 +1,12 @@
 import eBayApi from 'ebay-api';
 import { type components } from 'ebay-api/lib/types/restful/specs/buy_browse_v1_oas3.js';
 import { EmbedBuilder, REST, Routes } from 'discord.js';
-import { db } from './src/db/index.ts';
-import { listingsTable } from './src/db/schema.ts';
+import { getProcessedListingIds, markProcessed } from './src/db.ts';
 
 const DISCORD_CHANNEL_ID = '1378646860612505692';
-const CHECK_INTERVAL_MS = 60_000;
+// About 2,900 eBay calls a day, against a limit of 5,000
+const CHECK_INTERVAL_MS = 30_000;
 const EBAY_TIMEOUT_MS = 15_000;
-const EBAY_ATTEMPTS = 3;
 // Stop sending for this check after this many failures in a row
 const MAX_CONSECUTIVE_SEND_FAILURES = 3;
 
@@ -112,24 +111,6 @@ const FOREIGN_SET_SYMBOLS = [
 const MIN_PRICE = 200; // Minimum price in AUD
 const MAX_PRICE = 350; // Maximum price in AUD
 
-// Get all processed listing IDs from database
-async function getProcessedListingIds(): Promise<Set<string>> {
-	const processedListings = await db
-		.select({ itemId: listingsTable.itemId })
-		.from(listingsTable);
-
-	return new Set(processedListings.map((listing) => listing.itemId));
-}
-
-// Insert new listings into database (batch insert)
-async function insertListings(itemIds: string[]): Promise<void> {
-	if (itemIds.length === 0) return;
-
-	await db
-		.insert(listingsTable)
-		.values(itemIds.map((itemId) => ({ itemId })));
-}
-
 // Send Discord notification
 async function sendDiscordNotification(item: Listing) {
 	const embed = new EmbedBuilder()
@@ -218,23 +199,13 @@ async function searchListings(): Promise<Listing[]> {
 		' '
 	);
 
-	for (let attempt = 1; ; attempt++) {
-		try {
-			const result = (await ebayClient.buy.browse.search({
-				limit: '200',
-				q: `(Pokémon, Pokemon) booster box -japanese -japan -jp -empty -korean -etb -metazoo -thai -chinese -equivalent -collection -bundle -"elite trainer box" -"high class" -sticker -stickers -"ex box" -tin -blister -opened -unsealed -used -"uk exclusive" -"vstar universe" -"half booster box" ${exclusions}`,
-				sort: 'newlyListed',
-				filter: `buyingOptions:{FIXED_PRICE},itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
-			})) as components['schemas']['SearchPagedCollection'];
-			return result.itemSummaries ?? [];
-		} catch (error) {
-			if (attempt >= EBAY_ATTEMPTS) throw error;
-			console.warn(
-				`eBay search attempt ${attempt} failed: ${errorMessage(error)}`
-			);
-			await Bun.sleep(attempt * 2_000);
-		}
-	}
+	const result = (await ebayClient.buy.browse.search({
+		limit: '200',
+		q: `(Pokémon, Pokemon) booster box -japanese -japan -jp -empty -korean -etb -metazoo -thai -chinese -equivalent -collection -bundle -"elite trainer box" -"high class" -sticker -stickers -"ex box" -tin -blister -opened -unsealed -used -"uk exclusive" -"vstar universe" -"half booster box" ${exclusions}`,
+		sort: 'newlyListed',
+		filter: `buyingOptions:{FIXED_PRICE},itemLocationCountry:AU,price:[${MIN_PRICE}..${MAX_PRICE}],priceCurrency:AUD`,
+	})) as components['schemas']['SearchPagedCollection'];
+	return result.itemSummaries ?? [];
 }
 
 function isWanted(item: Listing): boolean {
@@ -248,7 +219,7 @@ function isWanted(item: Listing): boolean {
 
 // Main monitoring function
 async function monitorListings() {
-	const processedIds = await getProcessedListingIds();
+	const processedIds = getProcessedListingIds();
 	const listings = await searchListings();
 	const newListings = listings.filter(
 		(item) =>
@@ -260,7 +231,7 @@ async function monitorListings() {
 	);
 
 	if (isSeedMode) {
-		await insertListings(newListings.map((item) => item.itemId!));
+		markProcessed(newListings.map((item) => item.itemId!));
 		console.log(`Seeded ${newListings.length} listings into database`);
 		return;
 	}
@@ -281,7 +252,7 @@ async function monitorListings() {
 			if (++consecutiveFailures >= MAX_CONSECUTIVE_SEND_FAILURES) break;
 			continue;
 		}
-		await insertListings([item.itemId!]);
+		markProcessed([item.itemId!]);
 		console.log(`Notified: ${item.title} (${item.itemId})`);
 		await updateHeartbeat();
 	}
@@ -298,7 +269,7 @@ async function main() {
 	console.log('Monitor started');
 	let lastSuccess = Date.now();
 
-	// One check at a time, aligned to the minute. Deliberately not node-cron:
+	// One check at a time, aligned to the clock. Deliberately not node-cron:
 	// v4.1.0 can wedge permanently when a timer fires a millisecond early.
 	while (true) {
 		try {
@@ -307,7 +278,7 @@ async function main() {
 			await pingHealthcheck();
 		} catch (error) {
 			console.error(
-				`[${new Date().toISOString()}] Check failed, retrying next minute: ${errorMessage(error)}`
+				`[${new Date().toISOString()}] Check failed, will retry: ${errorMessage(error)}`
 			);
 			if (Date.now() - lastSuccess > MAX_FAILING_MS) {
 				throw new Error(

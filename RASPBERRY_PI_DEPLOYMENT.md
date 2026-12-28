@@ -1,12 +1,11 @@
 # Raspberry Pi deployment
 
-The monitor runs as a systemd service. It needs Bun, PostgreSQL and a `.env` file (see `CLAUDE.md` for the variables).
+The monitor runs as a systemd service. It needs Bun and a `.env` file (see `CLAUDE.md` for the variables).
 
 ## Install
 
 ```bash
 bun install
-bunx drizzle-kit push
 bun run index.ts --seed   # new database only: skip alerts for current listings
 ./deploy/install.sh
 ```
@@ -17,6 +16,14 @@ bun run index.ts --seed   # new database only: skip alerts for current listings
 git pull
 bun install
 sudo systemctl restart ebay-listings-monitor
+```
+
+## Data
+
+Already-seen listings are stored in `data/listings.db` (SQLite, not in git). If it is lost, run `bun run index.ts --seed` before starting the service, or every current listing is sent again. To back it up while running:
+
+```bash
+bun -e 'new (require("bun:sqlite").Database)("data/listings.db").run("VACUUM INTO \"data/backup.db\"")'
 ```
 
 ## Operate
@@ -31,9 +38,8 @@ sudo systemctl stop ebay-listings-monitor
 
 | Failure | Recovery |
 | --- | --- |
-| eBay, Discord, database or internet down | Retried every minute; unsent listings are kept |
+| eBay, Discord or internet down | Retried every 30 seconds; unsent listings are kept |
 | Monitor exits | systemd restarts it after 5 seconds |
 | Monitor hangs | systemd restarts it after 5 minutes without a heartbeat |
-| PostgreSQL crashes | systemd restarts it |
 | Pi freezes | The hardware watchdog reboots it |
 | Pi loses power or internet for a long time | healthchecks.io alerts you |
